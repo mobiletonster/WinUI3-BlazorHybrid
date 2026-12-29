@@ -7,26 +7,11 @@
         xmlns:blazor="using:Microsoft.AspNetCore.Components.WebView.WinUI"
         mc:Ignorable="d">
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-        <Grid.Resources>
-            <Thickness x:Key="NavigationViewContentMargin">0,80,0,0</Thickness>
-            <Thickness x:Key="NavigationViewContentGridBorderThickness">0,0,0,0</Thickness>
-            <CornerRadius x:Key="NavigationViewContentGridCornerRadius">8,0,0,0</CornerRadius>
-            <SolidColorBrush x:Key="NavigationViewContentBackground">#0000</SolidColorBrush>
-        </Grid.Resources>
-        
-        <TextBlock Margin="20"
-                   Text="WinUI3 Blazor Hybrid App"
-                   VerticalAlignment="Top"
-                   HorizontalAlignment="Center"
-                   Style="{StaticResource TitleTextBlockStyle}" />
-        
         <NavigationView PaneDisplayMode="Auto"
-                        SelectionChanged="NavigationView_SelectionChanged">          
+                        SelectionChanged="NavigationView_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem Icon="Home"
-                                    Content="Home"
-                                    IsSelected="True" />
-                <NavigationViewItem Content="Counter">
+                <NavigationViewItem Icon="Home" Content="Home" />
+                <NavigationViewItem Content="Counter" IsSelected="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xf8aa;" />
                     </NavigationViewItem.Icon>
@@ -37,12 +22,20 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
-            <Grid>
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Spacing="8" Margin="12">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock x:Name="NativeCount" VerticalAlignment="Center" />
+                        <Button Content="Increment from WinUI" Click="IncrementCount_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="WebViewStatus" Text="Starting Blazor..." />
+                </StackPanel>
                 <blazor:BlazorWebView x:Name="blazorWebView"
-                                      HostPage="wwwroot\index.html">
+                                      Grid.Row="1"
+                                      HostPage="wwwroot\index.html"
+                                      StartPath="/counter">
                     <blazor:BlazorWebView.RootComponents>
-                        <blazor:RootComponent Selector="#app"
-                                              ComponentType="local:Routes" />
+                        <blazor:RootComponent Selector="#app" ComponentType="local:Routes" />
                     </blazor:BlazorWebView.RootComponents>
                 </blazor:BlazorWebView>
             </Grid>

@@ -1,18 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
-using Windows.Foundation;
-using Windows.Foundation.Collections;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -24,6 +13,10 @@ namespace HybridSampleApp
     /// </summary>
     public sealed partial class MainWindow : Window
     {
+        private readonly ServiceProvider _services;
+        private readonly CounterState _counter;
+        private bool _closing;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -31,30 +24,81 @@ namespace HybridSampleApp
             var serviceCollection = new ServiceCollection();
             serviceCollection.AddWinUIBlazorWebView();
             serviceCollection.AddBlazorWebViewDeveloperTools();
+            serviceCollection.AddSingleton<CounterState>();
 
-            blazorWebView.Services = serviceCollection.BuildServiceProvider();
+            _services = serviceCollection.BuildServiceProvider();
+            _counter = _services.GetRequiredService<CounterState>();
+            _counter.Changed += UpdateNativeCount;
+            UpdateNativeCount();
+            blazorWebView.BlazorWebViewInitializationFailed += (_, args) =>
+                WebViewStatus.Text = $"WebView failed: {args.Exception.Message}";
+            blazorWebView.BlazorWebViewInitialized += (_, args) =>
+            {
+                WebViewStatus.Text = "WebView initialized";
+                args.WebView.CoreWebView2.NavigationCompleted += (_, navigation) =>
+                    WebViewStatus.Text = navigation.IsSuccess ? "Page loaded" : $"Navigation failed: {navigation.WebErrorStatus}";
+            };
+            blazorWebView.Services = _services;
+            AppWindow.Closing += AppWindow_Closing;
+        }
+
+        private void UpdateNativeCount()
+        {
+            NativeCount.Text = $"Shared count: {_counter.Count}";
+        }
+
+        private async void IncrementCount_Click(object sender, RoutedEventArgs e)
+        {
+            if (!await blazorWebView.TryDispatchAsync(services => services.GetRequiredService<CounterState>().Increment()))
+            {
+                WebViewStatus.Text = "Blazor is not running.";
+            }
+        }
+
+        private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+        {
+            if (_closing)
+            {
+                args.Cancel = true;
+                return;
+            }
+
+            args.Cancel = true;
+            _closing = true;
+            _counter.Changed -= UpdateNativeCount;
+            try
+            {
+                await blazorWebView.DisposeAsync();
+            }
+            finally
+            {
+                try
+                {
+                    await _services.DisposeAsync();
+                }
+                finally
+                {
+                    AppWindow.Closing -= AppWindow_Closing;
+                    Close();
+                }
+            }
         }
 
         private void NavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
         {
-            if(sender.SelectedItem is NavigationViewItem navItem && navItem.Content is string page)
+            if (blazorWebView is null)
             {
-                switch (page)
-                {
-                    case "Counter":
-                        blazorWebView.Navigate("/Counter");
-                        break;
-                    case "Weather":
-                        blazorWebView.Navigate("/Weather");
-                        break;
-                    case "Settings":
-                        blazorWebView.Navigate("/Settings");
-                        break;
-                    default:
-                        blazorWebView.Navigate("/");
-                        break;
-                }
+                return;
             }
+
+            var path = args.IsSettingsSelected ? "/Settings" :
+                ((sender.SelectedItem as NavigationViewItem)?.Content as string) switch
+                {
+                    "Counter" => "/counter",
+                    "Weather" => "/weather",
+                    _ => "/"
+                };
+            blazorWebView.Navigate(path);
         }
     }
 }

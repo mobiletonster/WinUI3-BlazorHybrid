@@ -1,0 +1,20 @@
+<Project>
+  <!-- Prototype workaround: _ComputeAppxPackagePayload is an internal SDK target. -->
+  <Target Name="IncludeStaticWebAssetsInMsix"
+          BeforeTargets="_ComputeAppxPackagePayload"
+          DependsOnTargets="ResolveBuildStaticWebAssets"
+          Condition="'$(WindowsPackageType)' != 'None'">
+    <ComputeStaticWebAssetsForCurrentProject Assets="@(StaticWebAsset)"
+                                             ProjectMode="$(StaticWebAssetProjectMode)"
+                                             AssetKind="Build"
+                                             Source="$(PackageId)">
+      <Output TaskParameter="StaticWebAssets" ItemName="_MsixStaticWebAssets" />
+    </ComputeStaticWebAssetsForCurrentProject>
+    <ComputeStaticWebAssetsTargetPaths Assets="@(_MsixStaticWebAssets)" PathPrefix="wwwroot">
+      <Output TaskParameter="AssetsWithTargetPath" ItemName="_MsixStaticWebAssetsWithPaths" />
+    </ComputeStaticWebAssetsTargetPaths>
+    <ItemGroup>
+      <AppxPackagePayload Include="@(_MsixStaticWebAssetsWithPaths)" />
+    </ItemGroup>
+  </Target>
+</Project>

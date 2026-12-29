@@ -1,16 +1,38 @@
 ﻿@page "/counter"
+@implements IDisposable
+@inject CounterState SharedCounter
+@inject IJSRuntime JS
 
 <h1>Counter</h1>
+<p class="rcl-asset">Styles from a Razor class library</p>
 
-<p role="status">Current count: @currentCount</p>
+<p role="status">Shared count: @SharedCounter.Count</p>
 
-<button class="btn btn-primary" @onclick="IncrementCount">Click me</button>
+<button class="btn btn-primary" @onclick="SharedCounter.Increment">Increment from Razor</button>
+<button class="btn btn-secondary" @onclick="CallJavaScript">Call JavaScript</button>
+<p role="status">@message</p>
 
 @code {
-    private int currentCount = 0;
+    private string message = string.Empty;
 
-    private void IncrementCount()
+    protected override void OnInitialized()
     {
-        currentCount++;
+        SharedCounter.Changed += OnCounterChanged;
     }
+
+    private void OnCounterChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task CallJavaScript()
+    {
+        try
+        {
+            message = await JS.InvokeAsync<string>("sampleMessage", SharedCounter.Count);
+        }
+        catch (JSException ex)
+        {
+            message = $"JavaScript interop failed: {ex.Message}";
+        }
+    }
+
+    public void Dispose() => SharedCounter.Changed -= OnCounterChanged;
 }

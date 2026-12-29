@@ -2,7 +2,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components.WebView.WebView2;
@@ -62,7 +61,9 @@ public class BlazorWebView : Control, IAsyncDisposable
     private const string WebViewTemplateChildName = "WebView";
     private WebView2Control? _webview;
     private WebView2WebViewManager? _webviewManager;
-    private bool _isDisposed;
+    private readonly RootComponentTracker<RootComponent> _rootComponentTracker = new();
+    private volatile bool _isDisposed;
+    private Task? _disposeTask;
 
     /// <summary>
     /// Creates a new instance of <see cref="BlazorWebView"/>.
@@ -126,6 +127,9 @@ public class BlazorWebView : Control, IAsyncDisposable
     /// Allows customizing the web view after it is created.
     /// </summary>
     public event EventHandler<BlazorWebViewInitializedEventArgs>? BlazorWebViewInitialized;
+
+    /// <summary>Occurs when the native web view cannot be initialized.</summary>
+    public event EventHandler<BlazorWebViewInitializationFailedEventArgs>? BlazorWebViewInitializationFailed;
 
     /// <summary>
     /// Gets or sets an <see cref="IServiceProvider"/> containing services to be used by this control and also by application code.
@@ -208,6 +212,7 @@ public class BlazorWebView : Control, IAsyncDisposable
             (args) => UrlLoading?.Invoke(this, args),
             (args) => BlazorWebViewInitializing?.Invoke(this, args),
             (args) => BlazorWebViewInitialized?.Invoke(this, args),
+            (exception) => BlazorWebViewInitializationFailed?.Invoke(this, new BlazorWebViewInitializationFailedEventArgs(exception)),
             logger);
 
         StaticContentHotReloadManager.AttachToWebViewManagerIfEnabled(_webviewManager);
@@ -238,24 +243,22 @@ public class BlazorWebView : Control, IAsyncDisposable
     private void HandleRootComponentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
         CheckDisposed();
+        var (newItems, oldItems) = _rootComponentTracker.Update(RootComponents);
 
         // If we haven't initialized yet, this is a no-op
-        if (_webviewManager != null)
+        if (_webviewManager is { } manager)
         {
             // Dispatch because this is going to be async, and we want to catch any errors
             _ = ComponentsDispatcher.InvokeAsync(async () =>
             {
-                var newItems = (eventArgs.NewItems ?? Array.Empty<RootComponent>()).Cast<RootComponent>();
-                var oldItems = (eventArgs.OldItems ?? Array.Empty<RootComponent>()).Cast<RootComponent>();
-
-                foreach (var item in newItems.Except(oldItems))
+                foreach (var item in newItems)
                 {
-                    await item.AddToWebViewManagerAsync(_webviewManager);
+                    await item.AddToWebViewManagerAsync(manager);
                 }
 
-                foreach (var item in oldItems.Except(newItems))
+                foreach (var item in oldItems)
                 {
-                    await item.RemoveFromWebViewManagerAsync(_webviewManager);
+                    await item.RemoveFromWebViewManagerAsync(manager);
                 }
             });
         }
@@ -292,7 +295,10 @@ public class BlazorWebView : Control, IAsyncDisposable
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="workItem"/> is <c>null</c>.</exception>
     public virtual Task<bool> TryDispatchAsync(Action<IServiceProvider> workItem)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(workItem);
+        return !_isDisposed && _webviewManager is { } manager
+            ? manager.TryDispatchAsync(workItem)
+            : Task.FromResult(false);
     }
 
     private void CheckDisposed()
@@ -311,29 +317,41 @@ public class BlazorWebView : Control, IAsyncDisposable
         // Dispose this component's contents that user-written disposal logic and Razor component disposal logic will
         // complete first. Then dispose the WebView2 control. This order is critical because once the WebView2 is
         // disposed it will prevent and Razor component code from working because it requires the WebView to exist.
-        if (_webviewManager != null)
+        try
         {
-            await _webviewManager.DisposeAsync()
-                .ConfigureAwait(false);
-            _webviewManager = null;
+            if (_webviewManager != null)
+            {
+                await _webviewManager.DisposeAsync();
+            }
         }
-
-        _webview = null;
+        finally
+        {
+            _webviewManager = null;
+            if (_webview?.CoreWebView2 != null)
+            {
+                _webview.Close();
+            }
+            _webview = null;
+        }
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_isDisposed)
+        if (!DispatcherQueue.HasThreadAccess)
         {
-            return;
+            return new ValueTask(ComponentsDispatcher.InvokeAsync(() => DisposeAsync().AsTask()));
         }
+
+        return new ValueTask(_disposeTask ??= DisposeOnceAsync());
+    }
+
+    private async Task DisposeOnceAsync()
+    {
         _isDisposed = true;
+        RootComponents.CollectionChanged -= HandleRootComponentsCollectionChanged;
 
-        // Perform async cleanup.
         await DisposeAsyncCore();
-
-        // Suppress finalization.
         GC.SuppressFinalize(this);
     }
 }

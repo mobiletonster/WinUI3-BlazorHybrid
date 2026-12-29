@@ -44,8 +44,10 @@ internal class WebView2WebViewManager : WebViewManager
     private readonly Action<UrlLoadingEventArgs> _urlLoading;
     private readonly Action<BlazorWebViewInitializingEventArgs> _blazorWebViewInitializing;
     private readonly Action<BlazorWebViewInitializedEventArgs> _blazorWebViewInitialized;
+    private readonly Action<Exception> _blazorWebViewInitializationFailed;
     private readonly BlazorWebViewDeveloperTools _developerTools;
     private static readonly bool _isPackagedApp;
+    private bool _isDisposing;
 
     static WebView2WebViewManager()
     {
@@ -72,6 +74,7 @@ internal class WebView2WebViewManager : WebViewManager
     /// <param name="urlLoading">Callback invoked when a url is about to load.</param>
     /// <param name="blazorWebViewInitializing">Callback invoked before the webview is initialized.</param>
     /// <param name="blazorWebViewInitialized">Callback invoked after the webview is initialized.</param>
+    /// <param name="blazorWebViewInitializationFailed">Callback invoked when initialization fails.</param>
     /// <param name="logger">Logger to send log messages to.</param>
     internal WebView2WebViewManager(
         WebView2Control webview,
@@ -84,6 +87,7 @@ internal class WebView2WebViewManager : WebViewManager
         Action<UrlLoadingEventArgs> urlLoading,
         Action<BlazorWebViewInitializingEventArgs> blazorWebViewInitializing,
         Action<BlazorWebViewInitializedEventArgs> blazorWebViewInitialized,
+        Action<Exception> blazorWebViewInitializationFailed,
         ILogger logger)
         : base(services, dispatcher, AppOriginUri, fileProvider, jsComponents, hostPagePathWithinFileProvider)
 
@@ -103,13 +107,14 @@ internal class WebView2WebViewManager : WebViewManager
         _urlLoading = urlLoading;
         _blazorWebViewInitializing = blazorWebViewInitializing;
         _blazorWebViewInitialized = blazorWebViewInitialized;
+        _blazorWebViewInitializationFailed = blazorWebViewInitializationFailed;
         _developerTools = services.GetRequiredService<BlazorWebViewDeveloperTools>();
         _contentRootRelativeToAppRoot = contentRootRelativeToAppRoot;
 
         // Unfortunately the CoreWebView2 can only be instantiated asynchronously.
         // We want the external API to behave as if initialization is synchronous,
         // so keep track of a task we can await during LoadUri.
-        _webviewReadyTask = TryInitializeWebView2();
+        _webviewReadyTask = InitializeWebView2Async();
     }
 
     /// <inheritdoc />
@@ -119,7 +124,7 @@ internal class WebView2WebViewManager : WebViewManager
         {
             var isWebviewInitialized = await _webviewReadyTask;
 
-            if (isWebviewInitialized)
+            if (isWebviewInitialized && !_isDisposing)
             {
                 _logger.NavigatingToUri(absoluteUri);
                 _webview.Source = absoluteUri;
@@ -133,6 +138,35 @@ internal class WebView2WebViewManager : WebViewManager
         _webview.CoreWebView2.PostWebMessageAsString(message);
     }
 
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        _isDisposing = true;
+        try
+        {
+            // Initialization failures are reported by InitializeWebView2Async.
+            await Task.WhenAny(_webviewReadyTask);
+            _ = _webviewReadyTask.Exception;
+        }
+        finally
+        {
+            await base.DisposeAsyncCore();
+        }
+    }
+
+    private async Task<bool> InitializeWebView2Async()
+    {
+        try
+        {
+            return await TryInitializeWebView2();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Failed to initialize the Blazor WebView.");
+            _blazorWebViewInitializationFailed(exception);
+            throw;
+        }
+    }
+
     private async Task<bool> TryInitializeWebView2()
     {
         var args = new BlazorWebViewInitializingEventArgs();
@@ -144,7 +178,7 @@ internal class WebView2WebViewManager : WebViewManager
              options: args.EnvironmentOptions);
 
         _logger.StartingWebView2();
-        await _webview.EnsureCoreWebView2Async();
+        await _webview.EnsureCoreWebView2Async(_coreWebView2Environment);
         _logger.StartedWebView2();
 
         var developerTools = _developerTools;
@@ -198,42 +232,53 @@ internal class WebView2WebViewManager : WebViewManager
         // Get a deferral object so that WebView2 knows there's some async stuff going on. We call Complete() at the end of this method.
         using var deferral = eventArgs.GetDeferral();
 
-        var requestUri = QueryStringHelper.RemovePossibleQueryString(eventArgs.Request.Uri);
-
-        _logger.HandlingWebRequest(requestUri);
-
-        var uri = new Uri(requestUri);
-        var relativePath = AppOriginUri.IsBaseOf(uri) ? AppOriginUri.MakeRelativeUri(uri).ToString() : null;
-
-        // Check if the uri is _framework/blazor.modules.json is a special case as the built-in file provider
-        // brings in a default implementation.
-        if (relativePath != null &&
-            string.Equals(relativePath, "_framework/blazor.modules.json", StringComparison.Ordinal) &&
-            await TryServeFromFolderAsync(eventArgs, allowFallbackOnHostPage: false, requestUri, relativePath))
+        try
         {
-            _logger.ResponseContentBeingSent(requestUri, 200);
-        }
-        else if (TryGetResponseContent(requestUri, allowFallbackOnHostPage, out var statusCode, out var statusMessage, out var content, out var headers)
-            && statusCode != 404)
-        {
-            // First, call into WebViewManager to see if it has a framework file for this request. It will
-            // fall back to an IFileProvider, but on WinUI it's always a NullFileProvider, so that will never
-            // return a file.
-            var headerString = GetHeaderString(headers);
-            _logger.ResponseContentBeingSent(requestUri, statusCode);
-            eventArgs.Response = _coreWebView2Environment!.CreateWebResourceResponse(content.AsRandomAccessStream(), statusCode, statusMessage, headerString);
-        }
-        else if (relativePath != null)
-        {
-            await TryServeFromFolderAsync(
-                eventArgs,
-                allowFallbackOnHostPage,
-                requestUri,
-                relativePath);
-        }
+            var requestUri = QueryStringHelper.RemovePossibleQueryString(eventArgs.Request.Uri);
 
-        // Notify WebView2 that the deferred (async) operation is complete and we set a response.
-        deferral.Complete();
+            _logger.HandlingWebRequest(requestUri);
+
+            var uri = new Uri(requestUri);
+            var relativePath = AppOriginUri.IsBaseOf(uri) ? Uri.UnescapeDataString(AppOriginUri.MakeRelativeUri(uri).ToString()) : null;
+
+            if (relativePath != null && !AssetPath.IsRelative(relativePath))
+            {
+                eventArgs.Response = _coreWebView2Environment!.CreateWebResourceResponse(
+                    Stream.Null.AsRandomAccessStream(), 404, "Not Found", string.Empty);
+                return;
+            }
+
+            // The generated modules manifest takes precedence over the framework default.
+            if (relativePath != null &&
+                string.Equals(relativePath, "_framework/blazor.modules.json", StringComparison.Ordinal) &&
+                await TryServeFromFolderAsync(eventArgs, allowFallbackOnHostPage: false, requestUri, relativePath))
+            {
+                _logger.ResponseContentBeingSent(requestUri, 200);
+            }
+            else if (TryGetResponseContent(requestUri, allowFallbackOnHostPage, out var statusCode, out var statusMessage, out var content, out var headers)
+                && statusCode != 404)
+            {
+                var headerString = GetHeaderString(headers);
+                _logger.ResponseContentBeingSent(requestUri, statusCode);
+                eventArgs.Response = _coreWebView2Environment!.CreateWebResourceResponse(content.AsRandomAccessStream(), statusCode, statusMessage, headerString);
+            }
+            else if (relativePath != null)
+            {
+                if (!await TryServeFromFolderAsync(
+                    eventArgs,
+                    allowFallbackOnHostPage,
+                    requestUri,
+                    relativePath))
+                {
+                    eventArgs.Response = _coreWebView2Environment!.CreateWebResourceResponse(
+                        Stream.Null.AsRandomAccessStream(), 404, "Not Found", string.Empty);
+                }
+            }
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     private async Task<bool> TryServeFromFolderAsync(
@@ -247,6 +292,10 @@ internal class WebView2WebViewManager : WebViewManager
         if (allowFallbackOnHostPage && !Path.HasExtension(relativePath))
         {
             relativePath = _hostPageRelativePath;
+        }
+        if (!AssetPath.IsRelative(relativePath))
+        {
+            return false;
         }
         relativePath = Path.Combine(_contentRootRelativeToAppRoot, relativePath.Replace('/', '\\'));
         var statusCode = 200;
