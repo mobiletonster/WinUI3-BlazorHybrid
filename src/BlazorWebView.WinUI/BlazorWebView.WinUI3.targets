@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)BlazorWebView.StaticAssets.targets" />
+  <ItemGroup Condition="'$(UseWinUI)' == 'true' and '$(WindowsPackageType)' == 'None'">
+    <Content Include="$(MSBuildThisFileDirectory)..\lib\net11.0-windows10.0.19041\BlazorWebView.WinUI.pri"
+             Link="BlazorWebView.WinUI.pri"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

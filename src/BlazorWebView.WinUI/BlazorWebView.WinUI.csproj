@@ -20,8 +20,8 @@
     <PackageTags>WinUI, WinAppSDK, Windows, XAML, blazor, webview, aspnet</PackageTags>
     <PackageId>BlazorWebView.WinUI3</PackageId>
     <Product>BlazorWebView for WinUI</Product>
-    <RepositoryUrl>https://github.com/w-ahmad/BlazorWebView.WinUI</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/w-ahmad/BlazorWebView.WinUI</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mobiletonster/WinUI3-BlazorHybrid</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/mobiletonster/WinUI3-BlazorHybrid</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\NuGet\$(Configuration)\</PackageOutputPath>
@@ -29,6 +29,9 @@
 
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="..\BlazorWebView.StaticAssets.targets" Pack="true" PackagePath="buildTransitive\BlazorWebView.StaticAssets.targets" />
+    <None Update="BlazorWebView.WinUI3.targets" Pack="true" PackagePath="buildTransitive\BlazorWebView.WinUI3.targets" />
   </ItemGroup>
 
   <ItemGroup>

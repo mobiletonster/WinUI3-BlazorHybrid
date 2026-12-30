@@ -10,6 +10,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Test-PackageAssets([string] $Path, [string] $Name) {
     $required = @(
+        'BlazorWebView.WinUI.dll',
+        'BlazorWebView.WinUI.pri',
         'wwwroot/index.html',
         'wwwroot/css/app.css',
         'wwwroot/_framework/blazor.webview.js',

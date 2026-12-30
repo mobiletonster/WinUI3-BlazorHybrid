@@ -12,11 +12,13 @@
     <SelfContained>true</SelfContained>
     <WindowsPackageType>None</WindowsPackageType>
     <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)..\..\artifacts\local-feed</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="11.0.1" />
+    <PackageReference Include="BlazorWebView.WinUI3" Version="[0.1.0-local.20261230]" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
@@ -29,11 +31,8 @@
     <ProjectCapability Include="Msix" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\BlazorWebView.WinUI\BlazorWebView.WinUI.csproj" />
     <ProjectReference Include="..\SampleAssets\SampleAssets.csproj" />
   </ItemGroup>
-
-  <Import Project="..\BlazorWebView.StaticAssets.targets" />
 
   <!-- 
     Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution 

@@ -6,8 +6,9 @@ at commit `42ed4a9`. The original MIT license and copyright notice remain in [LI
 The control uses `Microsoft.AspNetCore.Components.WebView` and WinUI WebView2 directly;
 it does not require MAUI or a local web server.
 
-The projects target .NET 11. Build `src\BlazorWebView.WinUI.slnx` for x64 with Visual
-Studio MSBuild and the Windows app development build tools. `src\HybridSampleApp`
+The projects target .NET 11. First create the local package as described below, then
+build `src\BlazorWebView.WinUI.slnx` for x64 with Visual Studio MSBuild and the
+Windows app development build tools. `src\HybridSampleApp`
 defaults to an unpackaged example: use Counter to change a singleton service from either WinUI
 or Razor. The WinUI button accesses the service through `TryDispatchAsync`, and the
 JavaScript button calls a local script. The sample also references a
@@ -16,18 +17,45 @@ with `dotnet run --project tests\PrototypeChecks\PrototypeChecks.csproj`.
 
 ## Using the control
 
-`src\SampleApp` is a second, independent WinUI consumer of the same control and
-Razor class library. Both sample projects show the required project references,
-`Microsoft.NET.Sdk.Razor`, the `wwwroot` host page, service registration, and the
-`BlazorWebView` XAML. Use the versions in those projects as the tested starting
-point. For an unpackaged app, publish and deploy the entire output directory,
-including `wwwroot`, rather than deploying only the executable.
+`src\SampleApp` consumes the control as a local NuGet package, while
+`src\HybridSampleApp` references its source project. Both also reference the same
+Razor class library and show `Microsoft.NET.Sdk.Razor`, the `wwwroot` host page,
+service registration, and the `BlazorWebView` XAML. Use the versions in those
+projects as the tested starting point. For an unpackaged app, publish and deploy
+the entire output directory, including `wwwroot`, rather than deploying only the
+executable.
 
-For single-project MSIX packaging, each consumer must explicitly import
-`src\BlazorWebView.StaticAssets.targets`, adjusting the path to wherever the file
-is kept. A project reference to the control does **not** import it. The import is
-present in both samples; an external consumer must also copy or otherwise make
-the targets file available. The project needs its own MSIX manifest and assets.
+### Local package
+
+From the repository root in PowerShell, using Visual Studio MSBuild:
+
+```powershell
+$msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Current\Bin\MSBuild.exe'
+$feed = Join-Path (Get-Location) 'artifacts\local-feed'
+$cache = Join-Path $env:TEMP ("bw-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$fallback = Join-Path $env:USERPROFILE '.nuget\packages'
+& $msbuild src\BlazorWebView.WinUI\BlazorWebView.WinUI.csproj /restore /t:Pack /p:Configuration=Release /p:Platform=x64 /p:PackageVersion=0.1.0-local.20261230 "/p:PackageOutputPath=$feed"
+if ($LASTEXITCODE -ne 0) { throw 'Pack failed.' }
+& $msbuild src\SampleApp\SampleApp.csproj /restore /t:Build /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 "/p:RestorePackagesPath=$cache" "/p:RestoreFallbackFolders=$fallback"
+if ($LASTEXITCODE -ne 0) { throw 'Sample build failed.' }
+```
+
+Adjust `$msbuild` for your Visual Studio installation. `SampleApp` adds the local
+feed to its restore sources and requests the exact prerelease version above. The
+fresh cache prevents a previously restored copy of that version from masking
+changes; the fallback reuses the ordinary NuGet cache for other dependencies.
+If the exact prerelease exists in the fallback cache, choose another version in
+both commands and `SampleApp.csproj`. Restore requires access to the configured
+sources for dependencies not already cached. This package is for local testing,
+not publication. Repack after changing the control or its shared targets.
+
+For single-project MSIX packaging, the NuGet package imports the shared
+static-assets target automatically through `buildTransitive`. For unpackaged
+WinUI apps with `WindowsPackageType=None`, it also copies the control's resource
+index to build and publish outputs. A source-project consumer must instead import
+`src\BlazorWebView.StaticAssets.targets` explicitly, as `HybridSampleApp` does;
+project references do not import it. A packaged app needs its own MSIX manifest
+and assets.
 
 The shared target selects Razor publish assets and adds them to
 `AppxPackagePayload` before `GetPackagingOutputs`. In the tested configuration,
@@ -52,17 +80,23 @@ MSBuild and PowerShell:
 .\tests\Test-MsixAssets.ps1
 ```
 
-The script builds both apps and checks selected app, framework, generated CSS,
-and Razor class library files are present once and nonempty. To inspect an
+The script builds both apps and checks the control DLL and resource index and
+selected app, framework, generated CSS, and Razor class library files are present
+once and nonempty. To inspect an
 existing package, use `.\tests\Test-MsixAssets.ps1 -PackagePath <path> -App
 HybridSampleApp` (or `SampleApp`). The script does not install or sign packages.
 
-Both samples rendered from registered development layouts extracted from unsigned
-MSIX packages in Windows Sandbox using a fixed WebView2 runtime. RCL styling and
-counter interaction were verified in both; the first also demonstrated shared
-WinUI/Razor state and JavaScript interop. Earlier self-contained unpackaged
-publishes also rendered in Sandbox. Signed MSIX installation and the evergreen
-WebView2 runtime remain unverified.
+Before `SampleApp` was converted to a NuGet consumer, both source-project samples
+rendered from registered development layouts extracted from unsigned MSIX packages
+in Windows Sandbox using a fixed WebView2 runtime. RCL styling and counter
+interaction were verified in both; the first also demonstrated shared WinUI/Razor
+state and JavaScript interop. Earlier self-contained unpackaged publishes also
+rendered in Sandbox. The NuGet consumer was also tested as an unpackaged publish
+and as a registered development layout extracted from an unsigned MSIX. Both
+rendered the Razor page and RCL styling, and the counter incremented. These tests
+used a guest-only WebView2 executable-folder override after the app appeared blank
+with the guest's default runtime configuration. Signed MSIX installation and
+normal evergreen WebView2 runtime discovery remain unverified.
 
 The example's window waits for the Blazor view to be disposed before closing.
 Applications should await `BlazorWebView.DisposeAsync()` while their UI dispatcher
