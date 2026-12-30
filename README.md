@@ -29,17 +29,21 @@ is kept. A project reference to the control does **not** import it. The import i
 present in both samples; an external consumer must also copy or otherwise make
 the targets file available. The project needs its own MSIX manifest and assets.
 
-The target is a **prototype workaround**, not a supported SDK contract. It hooks
-the internal `_ComputeAppxPackagePayload` target and selects Razor *build* assets;
-SDK upgrades, publish-only assets, or different packaging configurations may
-require changes. In the tested SDK configuration, standard MSIX builds without
-the import omitted Blazor framework and Razor class library files, causing a blank
-Razor area. Check the actual package for every configuration and asset your app
-needs; do not assume the sample checks cover all assets or SDK versions.
-In one .NET 11.0.101 publish experiment, an app file marked
-`CopyToOutputDirectory=Never` and `CopyToPublishDirectory=Always` was classified
-as `AssetKind=All` and was included in the MSIX. That does not verify assets
-whose SDK classification is actually `Publish`.
+The shared target selects Razor publish assets and adds them to
+`AppxPackagePayload` before `GetPackagingOutputs`. In the tested configuration,
+standard MSIX builds without the import omitted Blazor framework and Razor class
+library files, causing a blank Razor area. This integration depends on SDK target
+ordering and static-web-assets tasks; we did not find Microsoft documentation
+guaranteeing them as a stable packaging contract. SDK upgrades or different
+configurations may require changes, so check the actual package for every
+configuration and asset your app needs.
+
+Package contents were checked with .NET SDK 11.0.101, Windows App SDK
+1.8.260921001, MSIX build tools 1.7.20250829.1, and Visual Studio MSBuild:
+x64 Release unsigned packages generated on build and publish with
+`GenerateAppxPackageOnBuild=true`. An isolated test also confirmed that one
+SDK-generated JavaScript module manifest classified as `AssetKind=Publish` was
+included from its publish source. This does not verify every publish-only asset.
 
 To build unsigned x64 sample packages and check their contents using Visual Studio
 MSBuild and PowerShell:
@@ -53,12 +57,12 @@ and Razor class library files are present once and nonempty. To inspect an
 existing package, use `.\tests\Test-MsixAssets.ps1 -PackagePath <path> -App
 HybridSampleApp` (or `SampleApp`). The script does not install or sign packages.
 
-Both samples rendered from a registered packaged layout and a self-contained
-unpackaged publish in Windows Sandbox using a fixed WebView2 runtime. Interaction
-was verified in the first sample. The second sample's counter was also confirmed
-manually, although automated interaction failed because the UI automation tool
-reported a stale window. Signed MSIX installation and the evergreen WebView2
-runtime remain unverified.
+Both samples rendered from registered development layouts extracted from unsigned
+MSIX packages in Windows Sandbox using a fixed WebView2 runtime. RCL styling and
+counter interaction were verified in both; the first also demonstrated shared
+WinUI/Razor state and JavaScript interop. Earlier self-contained unpackaged
+publishes also rendered in Sandbox. Signed MSIX installation and the evergreen
+WebView2 runtime remain unverified.
 
 The example's window waits for the Blazor view to be disposed before closing.
 Applications should await `BlazorWebView.DisposeAsync()` while their UI dispatcher

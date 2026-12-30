@@ -1,12 +1,11 @@
 <Project>
-  <!-- Prototype workaround: _ComputeAppxPackagePayload is an internal SDK target. -->
   <Target Name="IncludeStaticWebAssetsInMsix"
-          BeforeTargets="_ComputeAppxPackagePayload"
-          DependsOnTargets="ResolveBuildStaticWebAssets"
+          BeforeTargets="GetPackagingOutputs"
+          DependsOnTargets="GenerateStaticWebAssetsPublishManifest"
           Condition="'$(WindowsPackageType)' != 'None'">
     <ComputeStaticWebAssetsForCurrentProject Assets="@(StaticWebAsset)"
                                              ProjectMode="$(StaticWebAssetProjectMode)"
-                                             AssetKind="Build"
+                                             AssetKind="Publish"
                                              Source="$(PackageId)">
       <Output TaskParameter="StaticWebAssets" ItemName="_MsixStaticWebAssets" />
     </ComputeStaticWebAssetsForCurrentProject>
