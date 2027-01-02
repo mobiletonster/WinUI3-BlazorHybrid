@@ -96,7 +96,36 @@ and as a registered development layout extracted from an unsigned MSIX. Both
 rendered the Razor page and RCL styling, and the counter incremented. These tests
 used a guest-only WebView2 executable-folder override after the app appeared blank
 with the guest's default runtime configuration. Signed MSIX installation and
-normal evergreen WebView2 runtime discovery remain unverified.
+successful normal evergreen WebView2 runtime discovery remain unverified.
+
+In a subsequent Sandbox test, both the unpackaged NuGet consumer and a registered
+development layout had an empty WebView accessibility tree with default runtime
+discovery. With Microsoft's x64 Fixed Version runtime 159.0.4402.78 selected,
+both exposed the Razor home page in the accessibility tree. The guest desktop was
+not available for screenshots or interaction during this comparison.
+
+The guest's WebView2 loader returned `0x80070002` (file not found) for default
+discovery and returned version `159.0.4402.78` for the Fixed Version runtime.
+The machine registration reported version `158.0.4370.61`, while the only
+discovered runtime executable was version `159.0.4402.78`; the test does not
+establish why default discovery failed. This points to guest runtime provisioning,
+not a demonstrated control defect.
+
+For a blank view, handle `BlazorWebViewInitializationFailed` and record its
+exception. Check the user and machine WebView2 runtime registrations and compare
+their `pv` values with installed runtime files:
+
+```powershell
+$client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+Get-ItemProperty "HKCU:\Software\$client", "HKLM:\Software\WOW6432Node\$client" -ErrorAction SilentlyContinue |
+    Select-Object PSPath, pv, location
+Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Filter msedgewebview2.exe -Recurse -ErrorAction SilentlyContinue |
+    Select-Object FullName, @{Name='FileVersion'; Expression={$_.VersionInfo.FileVersion}}
+```
+
+Missing registration or files are diagnostic clues, not a complete runtime
+health check. See Microsoft's [WebView2 distribution guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
+for runtime detection and installation options.
 
 The example's window waits for the Blazor view to be disposed before closing.
 Applications should await `BlazorWebView.DisposeAsync()` while their UI dispatcher
