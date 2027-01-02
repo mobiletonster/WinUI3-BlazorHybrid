@@ -1,0 +1,15 @@
+@namespace WinUIHybridStarter
+@using Microsoft.AspNetCore.Components.Web
+
+<main class="starter-card">
+    <h1>WinUI Blazor counter</h1>
+    <p role="status">Current count: @count</p>
+    <button @onclick="Increment">Increment</button>
+    <p class="rcl-asset">Styled by the included Razor class library.</p>
+</main>
+
+@code {
+    private int count;
+
+    private void Increment() => count++;
+}

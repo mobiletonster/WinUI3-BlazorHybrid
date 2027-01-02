@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>BlazorWebView.WinUI3.Templates</PackageId>
+    <PackageVersion>0.1.0-local.20261230</PackageVersion>
+    <Authors>BlazorWebView.WinUI3 contributors</Authors>
+    <Description>Local WinUI 3 Blazor Hybrid starter template.</Description>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageType>Template</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" />
+    <Content Include="WinUIBlazorHybrid\**\*"
+             Exclude="WinUIBlazorHybrid\**\bin\**;WinUIBlazorHybrid\**\obj\**"
+             Pack="true" PackagePath="content\WinUIBlazorHybrid\" />
+  </ItemGroup>
+</Project>

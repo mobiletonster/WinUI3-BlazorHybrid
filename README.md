@@ -49,6 +49,32 @@ both commands and `SampleApp.csproj`. Restore requires access to the configured
 sources for dependencies not already cached. This package is for local testing,
 not publication. Repack after changing the control or its shared targets.
 
+### Starter template
+
+The local `dotnet new` template creates a WinUI application with a Razor counter
+and a separate Razor class library. It references the local control package above,
+which must be packed first. Install the template directly from this repository:
+
+```powershell
+dotnet new install .\templates\WinUIBlazorHybrid
+$feed = (Resolve-Path .\artifacts\local-feed).Path
+dotnet new winui-blazor-hybrid --name MyHybridApp --output .\MyHybridApp --packageSource "$feed"
+```
+
+Use an app name valid for both a C# namespace and an MSIX identity. The optional
+`--packageVersion` parameter defaults to `0.1.0-local.20261230`; `--packageSource`
+adds a NuGet source while retaining configured sources. If omitted, the generated
+app's directory is used as the additional source, so configure a feed containing
+the requested package before restoring. Do not put semicolons in the source path.
+
+Build `.\MyHybridApp\MyHybridApp\MyHybridApp.csproj` for x64 using Visual Studio
+MSBuild. The generated README describes unsigned MSIX builds. Run
+`.\tests\Test-StarterTemplate.ps1` to check generation and unsigned MSIX assets.
+The template can
+also be packed locally with `dotnet pack .\templates\BlazorWebView.WinUI3.Templates.csproj`;
+neither package has been published. Uninstall the folder-based template with
+`dotnet new uninstall .\templates\WinUIBlazorHybrid`.
+
 For single-project MSIX packaging, the NuGet package imports the shared
 static-assets target automatically through `buildTransitive`. For unpackaged
 WinUI apps with `WindowsPackageType=None`, it also copies the control's resource

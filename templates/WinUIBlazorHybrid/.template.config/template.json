@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "author": "BlazorWebView.WinUI3 contributors",
+  "classifications": [ "WinUI", "Blazor", "Windows" ],
+  "identity": "BlazorWebView.WinUI3.Starter.CSharp",
+  "name": "WinUI 3 Blazor Hybrid starter",
+  "shortName": "winui-blazor-hybrid",
+  "sourceName": "WinUIHybridStarter",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "packageVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "BlazorWebView.WinUI3 package version.",
+      "defaultValue": "0.1.0-local.20261230"
+    },
+    "packageSource": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "Additional NuGet package source or local feed.",
+      "defaultValue": "$(MSBuildThisFileDirectory)"
+    },
+    "encodedPackageVersion": {
+      "type": "derived",
+      "valueSource": "packageVersion",
+      "valueTransform": "xmlEncode",
+      "replaces": "__CONTROL_PACKAGE_VERSION__"
+    },
+    "encodedPackageSource": {
+      "type": "derived",
+      "valueSource": "packageSource",
+      "valueTransform": "xmlEncode",
+      "replaces": "__CONTROL_PACKAGE_SOURCE__"
+    }
+  },
+  "forms": {
+    "xmlEncode": {
+      "identifier": "xmlEncode"
+    }
+  }
+}
